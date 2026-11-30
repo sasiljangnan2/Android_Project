@@ -14,26 +14,22 @@ import 'package:hungry_student/main.dart';
 import 'package:latlong2/latlong.dart';
 
 class _PersistedLiveRepository implements RecruitmentRepository {
-  _PersistedLiveRepository({String? initialUid, String? initialEmail})
-    : _uid = initialUid,
-      _email = initialEmail;
+  _PersistedLiveRepository({this.uid, this.email});
 
   final _auth = StreamController<String?>.broadcast();
-  String? _uid;
-  String? _email;
+  @override
+  String? uid;
+  @override
+  String? email;
 
-  void emitSession(String? uid, String? email) {
-    _uid = uid;
-    _email = email;
-    _auth.add(uid);
+  void emitSession(String? nextUid, String? nextEmail) {
+    uid = nextUid;
+    email = nextEmail;
+    _auth.add(nextUid);
   }
 
   @override
   bool get isDemo => false;
-  @override
-  String? get uid => _uid;
-  @override
-  String? get email => _email;
   @override
   Stream<String?> get authChanges => _auth.stream;
   @override
@@ -53,8 +49,7 @@ class _PersistedLiveRepository implements RecruitmentRepository {
   @override
   Future<List<Recruitment>> list(LatLng center, int radius) async => [];
   @override
-  Future<Recruitment> get(String id) async =>
-      throw StateError('모집을 찾을 수 없어요.');
+  Future<Recruitment> get(String id) async => throw StateError('모집을 찾을 수 없어요.');
   @override
   Future<Recruitment> create(
     String requestId,
@@ -209,41 +204,14 @@ void main() {
   });
 
   test('이미지 콘텐츠 타입 감지와 Callable JSON 숫자 파싱을 처리한다', () {
-    expect(
-      detectImageContentType(Uint8List.fromList([0xFF, 0xD8, 0xFF, 0xE0])),
-      'image/jpeg',
-    );
-    expect(
-      detectImageContentType(
-        Uint8List.fromList([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]),
-      ),
-      'image/png',
-    );
-    expect(
-      detectImageContentType(
-        Uint8List.fromList([0x47, 0x49, 0x46, 0x38, 0x39, 0x61]),
-      ),
-      'image/gif',
-    );
-    expect(
-      detectImageContentType(
-        Uint8List.fromList([
-          0x52,
-          0x49,
-          0x46,
-          0x46,
-          0x00,
-          0x00,
-          0x00,
-          0x00,
-          0x57,
-          0x45,
-          0x42,
-          0x50,
-        ]),
-      ),
-      'image/webp',
-    );
+    final jpeg = Uint8List.fromList([0xFF, 0xD8, 0xFF, 0xE0]);
+    final png = Uint8List.fromList([137, 80, 78, 71, 13, 10, 26, 10]);
+    final gif = Uint8List.fromList('GIF89a'.codeUnits);
+    final webp = Uint8List.fromList('RIFF\x00\x00\x00\x00WEBP'.codeUnits);
+    expect(detectImageContentType(jpeg), 'image/jpeg');
+    expect(detectImageContentType(png), 'image/png');
+    expect(detectImageContentType(gif), 'image/gif');
+    expect(detectImageContentType(webp), 'image/webp');
     expect(detectImageContentType(Uint8List.fromList([1, 2, 3])), 'image/jpeg');
 
     final item = Recruitment.fromJson({
@@ -287,12 +255,10 @@ void main() {
     expect(isDefiniteRejection(configError), isTrue);
   });
 
-  testWidgets('복원된 Firebase 세션으로 바로 진입하고 로그아웃 시 로그인 화면으로 돌아간다', (
-    tester,
-  ) async {
+  testWidgets('복원된 Firebase 세션으로 바로 진입하고 로그아웃 시 로그인 화면으로 돌아간다', (tester) async {
     final repository = _PersistedLiveRepository(
-      initialUid: 'persisted-user',
-      initialEmail: 'student@hansung.ac.kr',
+      uid: 'persisted-user',
+      email: 'student@hansung.ac.kr',
     );
     addTearDown(repository.dispose);
 

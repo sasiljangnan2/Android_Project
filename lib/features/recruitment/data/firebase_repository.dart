@@ -88,6 +88,15 @@ class FirebaseRepository implements RecruitmentRepository {
           .data;
   Recruitment _parse(dynamic j) =>
       Recruitment.fromJson(Map<String, dynamic>.from(j as Map));
+  ChatMessage _parseMessage(dynamic raw) {
+    final m = Map<String, dynamic>.from(raw as Map);
+    return ChatMessage(
+      m['uid'] as String,
+      m['text'] as String,
+      DateTime.parse(m['at'] as String),
+      id: m['id'] as String? ?? '',
+    );
+  }
   @override
   Future<void> signIn(
     String email,
@@ -173,27 +182,16 @@ class FirebaseRepository implements RecruitmentRepository {
     ChatMessage? before,
     DateTime? since,
     int limit = 100,
-  }) async =>
-      (await _call('listMessages', {
-            'id': id,
-            'limit': limit,
-            if (since != null) 'since': since.toUtc().toIso8601String(),
-            if (before != null)
-              'before': {
-                'at': before.at.toUtc().toIso8601String(),
-                'id': before.id,
-              },
-          }) as List)
-          .map((dynamic raw) {
-            final m = Map<String, dynamic>.from(raw as Map);
-            return ChatMessage(
-              m['uid'] as String,
-              m['text'] as String,
-              DateTime.parse(m['at'] as String),
-              id: m['id'] as String? ?? '',
-            );
-          })
-          .toList();
+  }) async {
+    final result = await _call('listMessages', {
+      'id': id,
+      'limit': limit,
+      if (since != null) 'since': since.toUtc().toIso8601String(),
+      if (before != null)
+        'before': {'at': before.at.toUtc().toIso8601String(), 'id': before.id},
+    });
+    return (result as List).map(_parseMessage).toList();
+  }
   @override
   Future<void> send(String id, String requestId, String text) async {
     await _call('sendMessage', {

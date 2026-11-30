@@ -26,8 +26,7 @@ Future<void> main() async {
     } on FirebaseConfigException catch (e) {
       failure = '${e.message}\ndocs/firebase-setup.md에서 연결 방법을 확인해 주세요.';
     } catch (_) {
-      failure =
-          'Firebase 앱 설정과 실제 대학 정문 좌표를 확인해 주세요. docs/firebase-setup.md에 연결 방법이 있어요.';
+      failure = 'Firebase 앱 설정과 실제 대학 정문 좌표를 확인해 주세요. docs/firebase-setup.md에 연결 방법이 있어요.';
     }
   } else {
     repository = DemoRepository();
