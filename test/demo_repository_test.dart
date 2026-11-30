@@ -108,4 +108,35 @@ void main() {
     await r.send(first.id, 'message-one', '안녕하세요');
     expect(await r.messages(first.id), hasLength(1));
   });
+  test('채팅 페이지: 최신·이전(before)·이후(since)가 겹치거나 빠지지 않음', () async {
+    final r = DemoRepository();
+    await r.signIn(DemoRepository.demoEmail, DemoRepository.demoPassword);
+    final all = await r.messages('demo-matched');
+    expect(all, hasLength(4));
+    expect(all.map((m) => m.id).toSet(), hasLength(4));
+    final latest = await r.messages('demo-matched', limit: 2);
+    expect(
+      latest.map((m) => m.id).toList(),
+      all.skip(2).map((m) => m.id).toList(),
+    );
+    final older = await r.messages(
+      'demo-matched',
+      before: latest.first,
+      limit: 2,
+    );
+    expect(
+      older.map((m) => m.id).toList(),
+      all.take(2).map((m) => m.id).toList(),
+    );
+    expect(await r.messages('demo-matched', before: older.first), isEmpty);
+    await r.send('demo-matched', 'poll-1', '방금 보낸 메시지');
+    final newer = await r.messages('demo-matched', since: all.last.at);
+    expect(newer.single.text, '방금 보낸 메시지');
+    expect(newer.single.id, 'demo-me_poll-1');
+    await expectLater(r.messages('demo-matched', limit: 0), throwsStateError);
+    await expectLater(
+      r.messages('demo-matched', before: all.last, since: all.first.at),
+      throwsStateError,
+    );
+  });
 }

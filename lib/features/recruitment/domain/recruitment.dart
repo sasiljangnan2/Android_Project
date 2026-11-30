@@ -44,7 +44,28 @@ class Recruitment {
 }
 
 class ChatMessage {
-  const ChatMessage(this.uid, this.text, this.at);
+  const ChatMessage(this.uid, this.text, this.at, {this.id = ''});
+
+  /// Server document ID. Together with [at] it forms the paging cursor.
+  final String id;
   final String uid, text;
   final DateTime at;
+
+  /// Stable identity for de-duplicating overlapping polls.
+  String get key => id.isNotEmpty ? id : '$uid@${at.microsecondsSinceEpoch}';
+}
+
+/// Total order shared with the server: (at, id).
+int compareMessages(ChatMessage a, ChatMessage b) {
+  final byTime = a.at.compareTo(b.at);
+  return byTime != 0 ? byTime : a.id.compareTo(b.id);
+}
+
+/// Union of two message lists without duplicates, oldest first.
+List<ChatMessage> mergeMessages(
+  Iterable<ChatMessage> a,
+  Iterable<ChatMessage> b,
+) {
+  final byKey = {for (final m in a) m.key: m, for (final m in b) m.key: m};
+  return byKey.values.toList()..sort(compareMessages);
 }

@@ -261,6 +261,24 @@ void main() {
     expect(await repository.messages('demo-matched'), hasLength(before + 1));
     expect(find.text('네! 7시에 뵐게요.'), findsOneWidget);
   });
+  testWidgets('채팅 화면에서 다른 참여자의 새 메시지를 자동 수신', (tester) async {
+    phone(tester);
+    final repository = IncomingChatRepository();
+    await app(tester, repository);
+    await tapVisible(tester, find.byKey(const Key('demo-login')));
+    await tapVisible(tester, find.text('채팅'));
+    await tapVisible(tester, find.text('주말 아침 달걀 같이 나눠요'));
+    expect(find.text('지금 출발했어요!'), findsNothing);
+    repository.incoming = ChatMessage(
+      'demo-owner-3',
+      '지금 출발했어요!',
+      DateTime.now(),
+      id: 'demo-owner-3_incoming',
+    );
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
+    expect(find.text('지금 출발했어요!'), findsOneWidget);
+  });
   testWidgets('실제 설정 오류는 시연 화면으로 대체하지 않음', (tester) async {
     await tester.pumpWidget(
       const HungryStudentApp(repository: null, startupError: '설정 확인 필요'),
@@ -276,5 +294,29 @@ class LostResponseRepository extends DemoRepository {
   Future<Recruitment> participate(String id, {bool cancel = false}) async {
     await super.participate(id, cancel: cancel);
     throw TimeoutException('Response lost');
+  }
+}
+
+/// Simulates another participant sending a message while the chat is open.
+class IncomingChatRepository extends DemoRepository {
+  ChatMessage? incoming;
+
+  @override
+  Future<List<ChatMessage>> messages(
+    String id, {
+    ChatMessage? before,
+    DateTime? since,
+    int limit = 100,
+  }) async {
+    final page = await super.messages(
+      id,
+      before: before,
+      since: since,
+      limit: limit,
+    );
+    final m = incoming;
+    if (m == null || id != 'demo-matched' || before != null) return page;
+    if (since != null && !m.at.isAfter(since)) return page;
+    return mergeMessages(page, [m]);
   }
 }

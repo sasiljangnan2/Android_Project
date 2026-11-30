@@ -47,3 +47,15 @@ test('등록 필드·서비스 범위·미래 마감·본인 사진 검증', () 
     assert.throws(() => d.validateCreate({...valid, ...change}, gate, 'owner', now));
   }
 });
+test('채팅 조회 조건: 최신·since·before 커서와 잘못된 값 거부', () => {
+  assert.deepEqual(d.messageQuery({}), {mode: 'latest', limit: 100});
+  assert.deepEqual(d.messageQuery({limit: 30}), {mode: 'latest', limit: 30});
+  assert.deepEqual(d.messageQuery({since: '2026-11-30T07:00:00Z'}), {mode: 'since', since: '2026-11-30T07:00:00.000Z', limit: 100});
+  assert.deepEqual(d.messageQuery({before: {at: '2026-11-30T07:00:00.000Z', id: 'uid_req-1'}, limit: 30}),
+    {mode: 'before', before: {at: '2026-11-30T07:00:00.000Z', id: 'uid_req-1'}, limit: 30});
+  for (const bad of [{limit: 0}, {limit: 101}, {limit: 1.5}, {since: 'yesterday'}, {since: 1},
+    {before: {at: 'x', id: 'a'}}, {before: {at: '2026-11-30T07:00:00Z', id: 'a/b'}}, {before: 'a'},
+    {since: '2026-11-30T07:00:00Z', before: {at: '2026-11-30T07:00:00Z', id: 'a'}}]) {
+    assert.throws(() => d.messageQuery(bad), e => e.code === 'invalid-argument');
+  }
+});

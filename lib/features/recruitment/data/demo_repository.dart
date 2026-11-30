@@ -174,9 +174,28 @@ class DemoRepository implements RecruitmentRepository {
   }
 
   @override
-  Future<List<ChatMessage>> messages(String id) async {
+  Future<List<ChatMessage>> messages(
+    String id, {
+    ChatMessage? before,
+    DateTime? since,
+    int limit = 100,
+  }) async {
     _chat(id);
-    return _messages[id]?.values.toList() ?? [];
+    if (limit < 1 || limit > 100) throw StateError('메시지는 1~100개씩 조회해요.');
+    if (before != null && since != null) {
+      throw StateError('이전·이후 메시지를 동시에 조회할 수 없어요.');
+    }
+    final all = [
+      for (final e in (_messages[id] ?? const <String, ChatMessage>{}).entries)
+        ChatMessage(e.value.uid, e.value.text, e.value.at, id: e.key),
+    ]..sort(compareMessages);
+    if (since != null) {
+      return all.where((m) => m.at.isAfter(since)).take(limit).toList();
+    }
+    final older = before == null
+        ? all
+        : all.where((m) => compareMessages(m, before) < 0).toList();
+    return older.sublist(older.length > limit ? older.length - limit : 0);
   }
 
   @override
@@ -185,8 +204,9 @@ class DemoRepository implements RecruitmentRepository {
     if (text.trim().isEmpty || text.length > 1000) {
       throw StateError('메시지는 1~1000자로 입력해 주세요.');
     }
+    // Same document ID rule as the server: uid_requestId.
     (_messages[id] ??= {}).putIfAbsent(
-      requestId,
+      '${uid}_$requestId',
       () => ChatMessage(uid!, text.trim(), DateTime.now()),
     );
   }

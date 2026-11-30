@@ -99,13 +99,28 @@ class FirebaseRepository implements RecruitmentRepository {
       .timeout(const Duration(seconds: 5));
 
   @override
-  Future<List<ChatMessage>> messages(String id) async =>
-      (await _call('listMessages', {'id': id}) as List)
+  Future<List<ChatMessage>> messages(
+    String id, {
+    ChatMessage? before,
+    DateTime? since,
+    int limit = 100,
+  }) async =>
+      (await _call('listMessages', {
+            'id': id,
+            'limit': limit,
+            if (since != null) 'since': since.toUtc().toIso8601String(),
+            if (before != null)
+              'before': {
+                'at': before.at.toUtc().toIso8601String(),
+                'id': before.id,
+              },
+          }) as List)
           .map(
             (dynamic m) => ChatMessage(
               m['uid'] as String,
               m['text'] as String,
               DateTime.parse(m['at'] as String),
+              id: m['id'] as String? ?? '',
             ),
           )
           .toList();
