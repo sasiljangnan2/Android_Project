@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
 
@@ -25,22 +27,54 @@ class DetailScreen extends StatefulWidget {
   State<DetailScreen> createState() => _DetailScreenState();
 }
 
-class _DetailScreenState extends State<DetailScreen> {
+class _DetailScreenState extends State<DetailScreen>
+    with WidgetsBindingObserver {
+  static const _refreshInterval = Duration(seconds: 15);
+  Timer? _refreshTimer;
+  bool _appActive = true, _refreshing = false;
   Recruitment? _item;
   bool _busy = false, _verified = false, _missing = false;
   String? _error;
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _refreshTimer = Timer.periodic(_refreshInterval, (_) {
+      if (_appActive &&
+          _item?.status != 'matched' &&
+          _item?.status != 'cancelled' &&
+          ModalRoute.of(context)?.isCurrent == true) {
+        _load(silent: true);
+      }
+    });
     _load();
   }
 
-  Future<void> _load() async {
-    if (_busy) return;
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _appActive = state == AppLifecycleState.resumed;
+    if (_appActive && ModalRoute.of(context)?.isCurrent == true) {
+      _load(silent: _item != null);
+    }
+  }
+
+  @override
+  void dispose() {
+    _refreshTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  Future<void> _load({bool silent = false}) async {
+    if (!mounted || _busy || _refreshing) return;
     setState(() {
-      _busy = true;
-      _error = null;
-      _verified = false;
+      if (silent) {
+        _refreshing = true;
+      } else {
+        _busy = true;
+        _error = null;
+        _verified = false;
+      }
     });
     try {
       final r = await widget.repository
@@ -51,24 +85,33 @@ class _DetailScreenState extends State<DetailScreen> {
           _item = r;
           _verified = true;
           _missing = false;
+          _error = null;
         });
       }
     } catch (e) {
       if (mounted) {
         setState(() {
-          _error = friendlyError(e);
+          _error = silent
+              ? '자동 갱신에 실패했어요. ${friendlyError(e)}'
+              : friendlyError(e);
+          _verified = false;
           _missing = isMissing(e);
           if (_missing) _item = null;
         });
       }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _refreshing = false;
+        });
+      }
     }
   }
 
   Future<void> _participate({bool cancel = false}) async {
     final r = _item;
-    if (r == null || !_verified || _busy) return;
+    if (r == null || !_verified || _busy || _refreshing) return;
     final confirmed = await appSheet<bool>(
       context,
       Column(
@@ -128,7 +171,7 @@ class _DetailScreenState extends State<DetailScreen> {
         ],
       ),
     );
-    if (confirmed != true || !mounted) return;
+    if (confirmed != true || !mounted || !_verified || _refreshing) return;
     setState(() {
       _busy = true;
       _error = null;
@@ -226,7 +269,7 @@ class _DetailScreenState extends State<DetailScreen> {
           actions: [
             IconButton(
               tooltip: '최신 상태 새로고침',
-              onPressed: _busy ? null : _load,
+              onPressed: _busy || _refreshing ? null : _load,
               icon: const Icon(Icons.refresh),
             ),
           ],
@@ -379,7 +422,7 @@ class _DetailScreenState extends State<DetailScreen> {
                         ),
                         const SizedBox(height: 16),
                         OutlinedButton.icon(
-                          onPressed: _verified && !_busy
+                          onPressed: _verified && !_busy && !_refreshing
                               ? () => showParticipants(
                                   context,
                                   r,
@@ -417,7 +460,7 @@ class _DetailScreenState extends State<DetailScreen> {
                         children: [
                           if (!_verified)
                             FilledButton(
-                              onPressed: _busy ? null : _load,
+                              onPressed: _busy || _refreshing ? null : _load,
                               child: _busy
                                   ? const BusyLabel('최신 상태 확인 중')
                                   : const Text('최신 상태 다시 확인하기'),
@@ -458,7 +501,7 @@ class _DetailScreenState extends State<DetailScreen> {
                             ),
                             const SizedBox(height: 8),
                             OutlinedButton(
-                              onPressed: _busy
+                              onPressed: _busy || _refreshing
                                   ? null
                                   : () => _participate(cancel: true),
                               child: _busy
@@ -468,7 +511,9 @@ class _DetailScreenState extends State<DetailScreen> {
                           ] else
                             FilledButton(
                               key: const Key('join-recruitment'),
-                              onPressed: _busy ? null : () => _participate(),
+                              onPressed: _busy || _refreshing
+                                  ? null
+                                  : () => _participate(),
                               child: _busy
                                   ? const BusyLabel('참여 확인 중')
                                   : const Text('모집에 참여하기  →'),

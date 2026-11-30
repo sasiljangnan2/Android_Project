@@ -22,14 +22,18 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
+  static const _refreshInterval = Duration(seconds: 30);
+  Timer? _refreshTimer;
+  bool _appActive = true;
+  bool _loading = false;
   int _tab = 0, _radius = 1000;
   bool _busy = false,
       _current = false,
       _owned = true,
       _locating = false,
       _signingOut = false;
-  String? _error, _locationNote;
+  String? _error, _refreshError, _locationNote;
   String _status = 'all';
   LatLng _center = AppConfig.gate;
   List<Recruitment> _items = [];
@@ -38,38 +42,69 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _refreshTimer = Timer.periodic(_refreshInterval, (_) {
+      if (_appActive && ModalRoute.of(context)?.isCurrent == true) {
+        _load(silent: true);
+      }
+    });
     _load();
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _appActive = state == AppLifecycleState.resumed;
+    if (_appActive && ModalRoute.of(context)?.isCurrent == true) {
+      _load(silent: _items.isNotEmpty);
+    }
+  }
+
+  @override
   void dispose() {
+    _refreshTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     for (final s in _scrolls) {
       s.dispose();
     }
     super.dispose();
   }
 
-  Future<void> _load() async {
-    if (!mounted || _busy) return;
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
+  Future<void> _load({bool silent = false}) async {
+    if (!mounted || _loading) return;
+    _loading = true;
+    if (!silent) {
+      setState(() {
+        _busy = true;
+        _error = null;
+        _refreshError = null;
+      });
+    }
     try {
       // A service-area snapshot also keeps My posts independent of the search radius.
       final result = await widget.repository
           .list(AppConfig.gate, 2000)
           .timeout(const Duration(seconds: 5));
-      if (mounted) setState(() => _items = result);
+      if (mounted) {
+        setState(() {
+          _items = result;
+          _error = null;
+          _refreshError = null;
+        });
+      }
     } catch (e) {
       if (mounted) {
         setState(() {
-          _error = friendlyError(e);
-          _items = [];
+          if (silent) {
+            _refreshError = '자동 갱신에 실패했어요. ${friendlyError(e)}';
+          } else {
+            _error = friendlyError(e);
+            _items = [];
+          }
         });
       }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      _loading = false;
+      if (mounted && !silent) setState(() => _busy = false);
     }
   }
 
@@ -273,6 +308,10 @@ class _HomeScreenState extends State<HomeScreen> {
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
       children: [
         ?header,
+        if (_refreshError != null) ...[
+          Notice(_refreshError!, error: true),
+          const SizedBox(height: 12),
+        ],
         if (_busy)
           ...List.generate(
             2,
