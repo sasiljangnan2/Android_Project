@@ -1,6 +1,6 @@
 'use strict';
 const {initializeApp} = require('firebase-admin/app');
-const {getFirestore} = require('firebase-admin/firestore');
+const {getFirestore, FieldPath} = require('firebase-admin/firestore');
 const {getStorage} = require('firebase-admin/storage');
 const {onCall, HttpsError} = require('firebase-functions/v2/https');
 const {onSchedule} = require('firebase-functions/v2/scheduler');
@@ -92,9 +92,23 @@ exports.joinRecruitment = participation(false);
 exports.cancelParticipation = participation(true);
 exports.listMessages = callable(async (d, uid) => {
   const ref = collection.doc(id(d.id));
-  domain.authorizeChat(await fresh(ref), uid);
-  const snap = await ref.collection('messages').orderBy('at', 'desc').limit(100).get();
-  return snap.docs.map(doc => doc.data()).reverse();
+  const query = domain.messageQuery(d);
+  // matched is terminal (no expiry/cancel), so a plain read is enough to authorize
+  // and avoids a transaction on every chat poll.
+  const doc = await ref.get();
+  if (!doc.exists) domain.fail('모집을 찾을 수 없습니다.', 'not-found');
+  domain.authorizeChat(doc.data(), uid);
+  const messages = ref.collection('messages');
+  // (at, documentId) is a total order, so pages never skip or repeat equal timestamps.
+  if (query.mode === 'since') {
+    const snap = await messages.where('at', '>', query.since)
+      .orderBy('at').orderBy(FieldPath.documentId()).limit(query.limit).get();
+    return snap.docs.map(m => ({id: m.id, ...m.data()}));
+  }
+  let page = messages.orderBy('at', 'desc').orderBy(FieldPath.documentId(), 'desc');
+  if (query.mode === 'before') page = page.startAfter(query.before.at, query.before.id);
+  const snap = await page.limit(query.limit).get();
+  return snap.docs.map(m => ({id: m.id, ...m.data()})).reverse();
 });
 exports.sendMessage = callable(async (d, uid) => {
   const ref = collection.doc(id(d.id));

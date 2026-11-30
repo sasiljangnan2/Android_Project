@@ -18,32 +18,106 @@ class ChatScreen extends StatefulWidget {
   State<ChatScreen> createState() => _ChatScreenState();
 }
 
-class _ChatScreenState extends State<ChatScreen> {
+class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
+  static const _pageSize = 30;
+  static const _refreshInterval = Duration(seconds: 3);
+  // `at` is fixed on the server before commit, so a message can become visible
+  // slightly after a later one. Re-read a short window and de-duplicate by ID.
+  static const _overlap = Duration(seconds: 10);
   final _input = TextEditingController(), _scroll = ScrollController();
-  Timer? _timer;
   Recruitment? _item;
   List<ChatMessage> _messages = [];
-  String? _loadError, _sendError, _pendingId, _pendingText;
-  bool _loading = true, _fetching = false, _sending = false, _allowed = false;
+  String? _loadError, _sendError, _olderError, _pendingId, _pendingText;
+  bool _loading = true,
+      _fetching = false,
+      _pollAgain = false,
+      _sending = false,
+      _allowed = false,
+      _loadingOlder = false,
+      _hasOlder = false;
+  int _unseen = 0;
+  Timer? _refreshTimer;
+  bool _appActive = true;
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _scroll.addListener(_onScroll);
+    // Same rule as Home/Detail: poll only while this screen is on top and the
+    // app is in the foreground. Firestore stays closed to clients.
+    _refreshTimer = Timer.periodic(_refreshInterval, (_) {
+      if (_appActive && _allowed && ModalRoute.of(context)?.isCurrent == true) {
+        _poll();
+      }
+    });
     _load();
-    _timer = Timer.periodic(
-      const Duration(seconds: 4),
-      (_) => _load(silent: true),
-    );
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _appActive = state == AppLifecycleState.resumed;
+    if (_appActive && _allowed && ModalRoute.of(context)?.isCurrent == true) {
+      _poll();
+    }
   }
 
   @override
   void dispose() {
-    _timer?.cancel();
+    _refreshTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     _input.dispose();
     _scroll.dispose();
     super.dispose();
   }
 
-  Future<void> _load({bool silent = false}) async {
+  // The list is reversed: offset 0 is the newest message at the bottom.
+  bool get _atBottom => !_scroll.hasClients || _scroll.offset < 80;
+
+  void _onScroll() {
+    // Listeners can fire during layout; defer state changes past the frame.
+    Future.microtask(() {
+      if (!mounted || !_scroll.hasClients) return;
+      if (_unseen > 0 && _atBottom) setState(() => _unseen = 0);
+      if (_scroll.position.extentAfter < 200) _loadOlder();
+    });
+  }
+
+  void _toBottom() {
+    setState(() => _unseen = 0);
+    if (_scroll.hasClients) {
+      _scroll.animateTo(
+        0,
+        duration: const Duration(milliseconds: 200),
+        curve: Curves.easeOut,
+      );
+    }
+  }
+
+  /// Newer messages after the last one we have, or the latest page at first.
+  Future<List<ChatMessage>> _fetchNewer() {
+    final since = _messages.isEmpty
+        ? null
+        : _messages.last.at.subtract(_overlap);
+    return (since == null
+            ? widget.repository.messages(widget.id, limit: _pageSize)
+            : widget.repository.messages(widget.id, since: since))
+        .timeout(const Duration(seconds: 5));
+  }
+
+  /// Applies fetched messages; returns how many were new from other people.
+  int _apply(List<ChatMessage> incoming, {required bool firstPage}) {
+    final known = {for (final m in _messages) m.key};
+    final merged = mergeMessages(_messages, incoming);
+    if (firstPage) _hasOlder = incoming.length == _pageSize;
+    _messages = merged;
+    return incoming
+        .where((m) => !known.contains(m.key) && m.uid != widget.repository.uid)
+        .length;
+  }
+
+  /// Full check: permission + messages. Used at start and for reconnecting.
+  Future<void> _load() async {
     if (_fetching) return;
     _fetching = true;
     try {
@@ -54,34 +128,15 @@ class _ChatScreenState extends State<ChatScreen> {
           !item.members.contains(widget.repository.uid)) {
         throw StateError('매칭된 참여자만 채팅할 수 있어요.');
       }
-      final messages = await widget.repository
-          .messages(widget.id)
-          .timeout(const Duration(seconds: 5));
+      final firstPage = _messages.isEmpty;
+      final incoming = await _fetchNewer();
       if (!mounted) return;
-      final changed =
-          _messages.length != messages.length ||
-          (_messages.isNotEmpty &&
-              messages.isNotEmpty &&
-              _messages.last.at != messages.last.at);
-      final nearBottom =
-          !_scroll.hasClients || _scroll.position.extentAfter < 100;
       setState(() {
         _item = item;
-        _messages = messages;
         _allowed = true;
         _loadError = null;
+        _apply(incoming, firstPage: firstPage);
       });
-      if (changed && nearBottom) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted && _scroll.hasClients) {
-            _scroll.animateTo(
-              _scroll.position.maxScrollExtent,
-              duration: const Duration(milliseconds: 200),
-              curve: Curves.easeOut,
-            );
-          }
-        });
-      }
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -92,6 +147,71 @@ class _ChatScreenState extends State<ChatScreen> {
     } finally {
       _fetching = false;
       if (mounted) setState(() => _loading = false);
+      if (_pollAgain && mounted && _allowed) {
+        _pollAgain = false;
+        _poll();
+      }
+    }
+  }
+
+  /// Background poll: only asks for messages newer than what is on screen.
+  Future<void> _poll() async {
+    if (_fetching) {
+      _pollAgain = true;
+      return;
+    }
+    _fetching = true;
+    try {
+      final firstPage = _messages.isEmpty;
+      final incoming = await _fetchNewer();
+      if (!mounted) return;
+      final hadError = _loadError != null;
+      final before = _messages.length;
+      final atBottom = _atBottom;
+      final fromOthers = _apply(incoming, firstPage: firstPage);
+      if (_messages.length != before || hadError) {
+        setState(() {
+          _loadError = null;
+          if (!atBottom) _unseen += fromOthers;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        // Matching is final, so only a definite rejection revokes the chat.
+        // Network errors keep the conversation and retry on the next tick.
+        setState(() {
+          if (isDefiniteRejection(e)) _allowed = false;
+          _loadError = friendlyError(e);
+        });
+      }
+    } finally {
+      _fetching = false;
+      if (_pollAgain && mounted) {
+        _pollAgain = false;
+        _poll();
+      }
+    }
+  }
+
+  Future<void> _loadOlder() async {
+    if (_loadingOlder || !_hasOlder || _messages.isEmpty) return;
+    setState(() {
+      _loadingOlder = true;
+      _olderError = null;
+    });
+    try {
+      final older = await widget.repository
+          .messages(widget.id, before: _messages.first, limit: _pageSize)
+          .timeout(const Duration(seconds: 5));
+      if (!mounted) return;
+      setState(() {
+        _messages = mergeMessages(older, _messages);
+        _hasOlder = older.length == _pageSize;
+      });
+    } catch (e) {
+      if (mounted) setState(() => _olderError = friendlyError(e));
+    } finally {
+      if (mounted) setState(() => _loadingOlder = false);
     }
   }
 
@@ -115,7 +235,8 @@ class _ChatScreenState extends State<ChatScreen> {
         _pendingText = null;
         _input.clear();
       });
-      await _load();
+      await _poll();
+      if (mounted) _toBottom();
     } catch (e) {
       if (mounted) {
         setState(
@@ -126,6 +247,93 @@ class _ChatScreenState extends State<ChatScreen> {
     } finally {
       if (mounted) setState(() => _sending = false);
     }
+  }
+
+  Widget _olderHeader() => Padding(
+    padding: const EdgeInsets.only(bottom: 16),
+    child: Center(
+      child: _loadingOlder
+          ? const BusyLabel('이전 대화 불러오는 중')
+          : _olderError != null
+          ? TextButton.icon(
+              onPressed: _loadOlder,
+              icon: const Icon(Icons.refresh),
+              label: const Text('이전 대화 다시 불러오기'),
+            )
+          : _hasOlder
+          ? TextButton.icon(
+              key: const Key('chat-older'),
+              onPressed: _loadOlder,
+              icon: const Icon(Icons.expand_less),
+              label: const Text('이전 대화 불러오기'),
+            )
+          : Text(
+              '대화의 시작이에요',
+              style: TextStyle(
+                fontSize: 12,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+    ),
+  );
+
+  Widget _bubble(ChatMessage m) {
+    final self = m.uid == widget.repository.uid;
+    return Align(
+      alignment: self ? Alignment.centerRight : Alignment.centerLeft,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: MediaQuery.sizeOf(context).width * .76,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 16),
+          child: Column(
+            crossAxisAlignment: self
+                ? CrossAxisAlignment.end
+                : CrossAxisAlignment.start,
+            children: [
+              if (!self)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Text(
+                    m.uid == _item?.ownerId ? '모집자' : '참여 이웃',
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                ),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 12,
+                ),
+                decoration: BoxDecoration(
+                  color: self
+                      ? AppColors.lime
+                      : Theme.of(context).colorScheme.surface,
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Text(
+                  m.text,
+                  style: TextStyle(
+                    color: self
+                        ? AppColors.ink
+                        : Theme.of(context).colorScheme.onSurface,
+                    height: 1.5,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 5),
+              Text(
+                localTime(m.at),
+                style: TextStyle(
+                  fontSize: 12,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -209,79 +417,44 @@ class _ChatScreenState extends State<ChatScreen> {
                         icon: Icons.chat_bubble_outline,
                       ),
                     )
-                  : ListView.builder(
-                      controller: _scroll,
-                      padding: const EdgeInsets.all(20),
-                      itemCount: _messages.length,
-                      itemBuilder: (context, index) {
-                        final m = _messages[index],
-                            self = m.uid == widget.repository.uid;
-                        return Align(
-                          alignment: self
-                              ? Alignment.centerRight
-                              : Alignment.centerLeft,
-                          child: ConstrainedBox(
-                            constraints: BoxConstraints(
-                              maxWidth: MediaQuery.sizeOf(context).width * .76,
-                            ),
-                            child: Padding(
-                              padding: const EdgeInsets.only(bottom: 16),
-                              child: Column(
-                                crossAxisAlignment: self
-                                    ? CrossAxisAlignment.end
-                                    : CrossAxisAlignment.start,
-                                children: [
-                                  if (!self)
-                                    Padding(
-                                      padding: const EdgeInsets.only(bottom: 6),
-                                      child: Text(
-                                        m.uid == _item?.ownerId
-                                            ? '모집자'
-                                            : '참여 이웃',
-                                        style: const TextStyle(fontSize: 12),
-                                      ),
-                                    ),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 16,
-                                      vertical: 12,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: self
-                                          ? AppColors.lime
-                                          : Theme.of(context)
-                                                .colorScheme
-                                                .surface,
-                                      borderRadius: BorderRadius.circular(16),
-                                    ),
-                                    child: Text(
-                                      m.text,
-                                      style: TextStyle(
-                                        color: self
-                                            ? AppColors.ink
-                                            : Theme.of(context)
-                                                  .colorScheme
-                                                  .onSurface,
-                                        height: 1.5,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 5),
-                                  Text(
-                                    localTime(m.at),
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      color: Theme.of(context)
-                                          .colorScheme
-                                          .onSurfaceVariant,
-                                    ),
-                                  ),
-                                ],
+                  : Stack(
+                      children: [
+                        Positioned.fill(
+                          child: ListView.builder(
+                            controller: _scroll,
+                            reverse: true,
+                            padding: const EdgeInsets.all(20),
+                            itemCount: _messages.length + 1,
+                            itemBuilder: (context, index) {
+                              if (index == _messages.length) {
+                                return _olderHeader();
+                              }
+                              final m = _messages[_messages.length - 1 - index];
+                              return KeyedSubtree(
+                                key: ValueKey(m.key),
+                                child: _bubble(m),
+                              );
+                            },
+                          ),
+                        ),
+                        if (_unseen > 0)
+                          Positioned(
+                            left: 0,
+                            right: 0,
+                            bottom: 8,
+                            child: Center(
+                              child: ActionChip(
+                                key: const Key('chat-unseen'),
+                                avatar: const Icon(
+                                  Icons.arrow_downward,
+                                  size: 16,
+                                ),
+                                label: Text('새 메시지 $_unseen개'),
+                                onPressed: _toBottom,
                               ),
                             ),
                           ),
-                        );
-                      },
+                      ],
                     ),
             ),
             if (_sendError != null)
