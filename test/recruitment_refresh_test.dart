@@ -62,7 +62,7 @@ void main() {
       matching: find.byType(RecruitmentCard),
     );
     expect(
-      find.descendant(of: card, matching: find.text('모집 중')),
+      find.descendant(of: card, matching: find.text('모집 중 · 2/3명')),
       findsOneWidget,
     );
 
@@ -70,7 +70,7 @@ void main() {
     await tester.pump(const Duration(seconds: 30));
     await tester.pump();
     expect(
-      find.descendant(of: card, matching: find.text('매칭 완료')),
+      find.descendant(of: card, matching: find.text('매칭 완료 · 3/3명')),
       findsOneWidget,
     );
 
@@ -108,7 +108,7 @@ void main() {
     repository.changed = true;
     await tester.pump(const Duration(seconds: 15));
     await tester.pump();
-    expect(find.text('매칭 완료'), findsOneWidget);
+    expect(find.text('매칭 완료 · 3/3명'), findsOneWidget);
     expect(find.byKey(const Key('join-recruitment')), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
   });
