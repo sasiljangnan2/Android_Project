@@ -91,7 +91,9 @@ void main() {
       2000,
     )).firstWhere((r) => r.product == '달걀 30구 같이 나눠요');
     await tester.pumpWidget(
-      MaterialApp(home: DetailScreen(repository: repository, id: item.id)),
+      MaterialApp(
+        home: DetailScreen(repository: repository, id: item.id),
+      ),
     );
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('join-recruitment')), findsOneWidget);
