@@ -9,15 +9,19 @@ import '../../../core/config.dart';
 import '../../../core/errors.dart';
 import '../../../core/theme.dart';
 import '../data/repository.dart';
+import '../data/recruitment_outbox.dart';
+import '../domain/pending_recruitment.dart';
 import '../domain/recruitment.dart';
 import 'create_screen.dart';
 import 'detail_screen.dart';
 import 'chat_screen.dart';
 import 'widgets.dart';
+import 'outbox_panel.dart';
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key, required this.repository});
+  const HomeScreen({super.key, required this.repository, this.outbox});
   final RecruitmentRepository repository;
+  final RecruitmentOutbox? outbox;
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
@@ -39,6 +43,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   List<Recruitment> _items = [];
   final List<({String id, String text})> _notices = [];
   final _scrolls = List.generate(4, (_) => ScrollController());
+  StreamSubscription<Recruitment>? _outboxEvents;
+  bool _reloadAfterLoad = false;
   @override
   void initState() {
     super.initState();
@@ -46,6 +52,23 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _refreshTimer = Timer.periodic(_refreshInterval, (_) {
       if (_appActive && ModalRoute.of(context)?.isCurrent == true) {
         _load(silent: true);
+      }
+    });
+    _outboxEvents = widget.outbox?.completed.listen((created) {
+      if (!mounted) return;
+      setState(() {
+        _notices.insert(0, (
+          id: created.id,
+          text: '${created.product} · 모집을 등록했어요',
+        ));
+      });
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('${created.product} · 모집을 등록했어요')));
+      if (_loading) {
+        _reloadAfterLoad = true;
+      } else {
+        unawaited(_load());
       }
     });
     _load();
@@ -63,6 +86,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   void dispose() {
     _refreshTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
+    unawaited(_outboxEvents?.cancel());
     for (final s in _scrolls) {
       s.dispose();
     }
@@ -105,6 +129,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     } finally {
       _loading = false;
       if (mounted && !silent) setState(() => _busy = false);
+      if (mounted && _reloadAfterLoad) {
+        _reloadAfterLoad = false;
+        unawaited(_load(silent: _items.isNotEmpty));
+      }
     }
   }
 
@@ -126,22 +154,25 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _create() async {
-    final created = await Navigator.push<Recruitment>(
+    final created = await Navigator.push<Object>(
       context,
       MaterialPageRoute(
-        builder: (_) => CreateScreen(repository: widget.repository),
+        builder: (_) =>
+            CreateScreen(repository: widget.repository, outbox: widget.outbox),
       ),
     );
     if (!mounted) return;
-    if (created != null) {
+    if (created is Recruitment || created is PendingRecruitment) {
       setState(() {
         _tab = 1;
         _owned = true;
         _status = 'all';
-        _notices.insert(0, (
-          id: created.id,
-          text: '${created.product} · 모집을 등록했어요',
-        ));
+        if (created is Recruitment) {
+          _notices.insert(0, (
+            id: created.id,
+            text: '${created.product} · 모집을 등록했어요',
+          ));
+        }
       });
     }
     await _load();
@@ -493,7 +524,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               backgroundColor: AppColors.ink,
               foregroundColor: Colors.white,
             ),
-            onPressed: _busy || _error != null ? null : _create,
+            onPressed: widget.outbox != null
+                ? _create
+                : (_busy || _error != null ? null : _create),
             icon: const Icon(Icons.add, size: 18),
             label: const Text('모집 만들기'),
           ),
@@ -574,7 +607,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         Expanded(
           child: _list(
             mine,
-            header: header,
+            header: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (_owned && widget.outbox != null)
+                  OutboxPanel(outbox: widget.outbox!),
+                header,
+              ],
+            ),
             index: 1,
             emptyTitle: _owned ? '아직 연 모집이 없어요' : '아직 참여한 모집이 없어요',
             emptyMessage: _owned
@@ -585,7 +625,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
           child: FilledButton.icon(
-            onPressed: _busy || _error != null ? null : _create,
+            onPressed: widget.outbox != null
+                ? _create
+                : (_busy || _error != null ? null : _create),
             icon: const Icon(Icons.add),
             label: const Text('새 모집 만들기'),
           ),

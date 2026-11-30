@@ -3,12 +3,15 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'core/config.dart';
 import 'core/firebase_bootstrap.dart';
+import 'core/network_monitor.dart';
 import 'core/theme.dart';
 import 'features/auth/presentation/auth_screen.dart';
 import 'features/auth/presentation/authenticated_session.dart';
 import 'features/recruitment/data/demo_repository.dart';
 import 'features/recruitment/data/firebase_repository.dart';
 import 'features/recruitment/data/repository.dart';
+import 'features/recruitment/data/pending_store.dart';
+import 'features/recruitment/data/pending_store_factory.dart';
 import 'features/recruitment/presentation/widgets.dart';
 
 Future<void> main() async {
@@ -25,7 +28,15 @@ Future<void> main() async {
   } else {
     repository = DemoRepository();
   }
-  runApp(HungryStudentApp(repository: repository, startupError: failure));
+  runApp(
+    HungryStudentApp(
+      repository: repository,
+      startupError: failure,
+      pendingStore: repository != null && !repository.isDemo
+          ? createPendingRecruitmentStore()
+          : null,
+    ),
+  );
 }
 
 class HungryStudentApp extends StatelessWidget {
@@ -34,10 +45,14 @@ class HungryStudentApp extends StatelessWidget {
     required this.repository,
     this.startupError,
     this.themeMode = ThemeMode.system,
+    this.pendingStore,
+    this.networkMonitor,
   });
   final RecruitmentRepository? repository;
   final String? startupError;
   final ThemeMode themeMode;
+  final PendingRecruitmentStore? pendingStore;
+  final NetworkMonitor? networkMonitor;
   @override
   Widget build(BuildContext context) => MaterialApp(
     debugShowCheckedModeBanner: false,
@@ -72,6 +87,8 @@ class HungryStudentApp extends StatelessWidget {
                 : AuthenticatedSession(
                     key: ValueKey(snapshot.data),
                     repository: repository!,
+                    pendingStore: pendingStore,
+                    networkMonitor: networkMonitor,
                   ),
           ),
   );

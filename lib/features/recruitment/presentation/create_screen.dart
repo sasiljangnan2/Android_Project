@@ -8,13 +8,15 @@ import '../../../core/config.dart';
 import '../../../core/errors.dart';
 import '../../../core/theme.dart';
 import '../data/repository.dart';
+import '../data/recruitment_outbox.dart';
 import '../domain/recruitment.dart';
 import 'location_screen.dart';
 import 'widgets.dart';
 
 class CreateScreen extends StatefulWidget {
-  const CreateScreen({super.key, required this.repository});
+  const CreateScreen({super.key, required this.repository, this.outbox});
   final RecruitmentRepository repository;
+  final RecruitmentOutbox? outbox;
   @override
   State<CreateScreen> createState() => _CreateScreenState();
 }
@@ -126,7 +128,7 @@ class _CreateScreenState extends State<CreateScreen> {
     if (discard == true && mounted) _close();
   }
 
-  void _close([Recruitment? result]) {
+  void _close([Object? result]) {
     setState(() => _allowPop = true);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) Navigator.pop(context, result);
@@ -212,7 +214,7 @@ class _CreateScreenState extends State<CreateScreen> {
   }
 
   Future<void> _save() async {
-    if (_busy) return;
+    if (_busy || _allowPop) return;
     if (!_uncertain && !_forms[_step].currentState!.validate()) return;
     if (_photo == null || _point == null) return;
     if (!_uncertain && !_deadline.isAfter(DateTime.now())) {
@@ -228,6 +230,25 @@ class _CreateScreenState extends State<CreateScreen> {
       _error = null;
     });
     try {
+      if (widget.outbox != null) {
+        final pending = await widget.outbox!.enqueue(
+          requestId: _requestId,
+          data: {
+            'product': _product.text.trim(),
+            'quantity': _quantity.text.trim(),
+            'price': int.parse(_price.text),
+            'estimate': int.parse(_estimate.text),
+            'target': int.parse(_target.text),
+            'place': _place.text.trim(),
+            'lat': _point!.latitude,
+            'lng': _point!.longitude,
+            'deadline': _deadline.toUtc().toIso8601String(),
+          },
+          photo: _photo!,
+        );
+        if (mounted) _close(pending);
+        return;
+      }
       Recruitment? existing;
       if (_uncertain) {
         try {
@@ -296,6 +317,12 @@ class _CreateScreenState extends State<CreateScreen> {
     } catch (e) {
       if (mounted) {
         setState(() {
+          if (widget.outbox != null) {
+            _error = e is StateError
+                ? friendlyError(e)
+                : '기기에 저장하지 못했어요. 저장 공간을 확인하고 다시 시도해 주세요. 입력한 내용은 유지돼요.';
+            return;
+          }
           _error = '${friendlyError(e)}\n입력한 내용은 유지돼요.';
           _uncertain = !isDefiniteRejection(e);
           if (_uncertain) {
@@ -514,6 +541,22 @@ class _CreateScreenState extends State<CreateScreen> {
                     ],
                     if (_step == 2) ...[
                       _field(_place, '수령 장소 이름', '예: 정문 앞 벤치'),
+                      if (widget.outbox != null) ...[
+                        OutlinedButton.icon(
+                          key: const Key('select-gate'),
+                          onPressed: _busy
+                              ? null
+                              : () => setState(() {
+                                  _point = AppConfig.gate;
+                                  if (_place.text.trim().isEmpty) {
+                                    _place.text = AppConfig.gateName;
+                                  }
+                                }),
+                          icon: const Icon(Icons.school_outlined),
+                          label: Text('${AppConfig.gateName}으로 선택'),
+                        ),
+                        const SizedBox(height: 8),
+                      ],
                       OutlinedButton.icon(
                         onPressed: _busy || _uncertain ? null : _choosePoint,
                         icon: const Icon(Icons.map_outlined),
@@ -525,6 +568,12 @@ class _CreateScreenState extends State<CreateScreen> {
                       ),
                       const SizedBox(height: 16),
                       const Notice('정문에서 직선거리 2km 이내의 장소만 선택할 수 있어요.'),
+                      if (widget.outbox != null) ...[
+                        const SizedBox(height: 12),
+                        const Notice(
+                          '연결이 끊겨도 사진과 입력 내용을 기기에 저장해요. 앱을 열고 네트워크에 연결하면 자동으로 등록해요.',
+                        ),
+                      ],
                       const SizedBox(height: 24),
                       SurfaceCard(
                         child: Column(
@@ -578,7 +627,9 @@ class _CreateScreenState extends State<CreateScreen> {
                     ? null
                     : (_step < 2 && !_uncertain ? _next : _save),
                 child: _busy
-                    ? const BusyLabel('등록 결과 확인 중')
+                    ? BusyLabel(
+                        widget.outbox == null ? '등록 결과 확인 중' : '기기에 저장 중',
+                      )
                     : Text(
                         _uncertain
                             ? '같은 요청으로 결과 확인하기'
