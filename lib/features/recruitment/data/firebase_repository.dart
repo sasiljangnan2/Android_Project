@@ -97,6 +97,7 @@ class FirebaseRepository implements RecruitmentRepository {
       id: m['id'] as String? ?? '',
     );
   }
+
   @override
   Future<void> signIn(
     String email,
@@ -183,15 +184,16 @@ class FirebaseRepository implements RecruitmentRepository {
     DateTime? since,
     int limit = 100,
   }) async {
+    final beforeAt = before?.at.toUtc().toIso8601String();
     final result = await _call('listMessages', {
       'id': id,
       'limit': limit,
       if (since != null) 'since': since.toUtc().toIso8601String(),
-      if (before != null)
-        'before': {'at': before.at.toUtc().toIso8601String(), 'id': before.id},
+      if (before != null) 'before': {'at': beforeAt, 'id': before.id},
     });
     return (result as List).map(_parseMessage).toList();
   }
+
   @override
   Future<void> send(String id, String requestId, String text) async {
     await _call('sendMessage', {

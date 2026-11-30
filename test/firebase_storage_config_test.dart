@@ -49,7 +49,7 @@ class _PersistedLiveRepository implements RecruitmentRepository {
   @override
   Future<List<Recruitment>> list(LatLng center, int radius) async => [];
   @override
-  Future<Recruitment> get(String id) async => throw StateError('모집을 찾을 수 없어요.');
+  Future<Recruitment> get(String id) async => throw StateError('모집 없음');
   @override
   Future<Recruitment> create(
     String requestId,
@@ -111,30 +111,26 @@ void main() {
       gateLat: ' 37.58323278825486 ',
       gateLng: ' 127.01038751364028 ',
     );
-    final resolvedGate = validGate.resolveGate(
-      fallbackGate: AppConfig.demoGate,
-    );
-    expect(resolvedGate.latitude, closeTo(37.58323278825486, 1e-9));
-    expect(resolvedGate.longitude, closeTo(127.01038751364028, 1e-9));
+    final gate = validGate.resolveGate(fallbackGate: AppConfig.demoGate);
+    expect(gate.latitude, closeTo(37.58323278825486, 1e-9));
+    expect(gate.longitude, closeTo(127.01038751364028, 1e-9));
 
     const emptyOptions = FirebaseEnvironment(live: true);
     expect(emptyOptions.resolveOptions(), isNull);
 
-    const partialOptions = FirebaseEnvironment(
-      live: true,
-      projectId: 'my-project',
-    );
+    const partial = FirebaseEnvironment(live: true, projectId: 'proj-x');
+    const expectedMissing = [
+      'FIREBASE_API_KEY',
+      'FIREBASE_APP_ID',
+      'FIREBASE_MESSAGING_SENDER_ID',
+      'FIREBASE_STORAGE_BUCKET',
+    ];
     expect(
-      partialOptions.resolveOptions,
+      partial.resolveOptions,
       throwsA(
         isA<FirebaseConfigException>()
-            .having((e) => e.missingKeys, 'missingKeys', [
-              'FIREBASE_API_KEY',
-              'FIREBASE_APP_ID',
-              'FIREBASE_MESSAGING_SENDER_ID',
-              'FIREBASE_STORAGE_BUCKET',
-            ])
-            .having((e) => e.message, 'message', isNot(contains('my-project'))),
+            .having((e) => e.missingKeys, 'missingKeys', expectedMissing)
+            .having((e) => e.message, 'message', isNot(contains('proj-x'))),
       ),
     );
 
@@ -212,7 +208,8 @@ void main() {
     expect(detectImageContentType(png), 'image/png');
     expect(detectImageContentType(gif), 'image/gif');
     expect(detectImageContentType(webp), 'image/webp');
-    expect(detectImageContentType(Uint8List.fromList([1, 2, 3])), 'image/jpeg');
+    final unknown = Uint8List.fromList([1, 2, 3]);
+    expect(detectImageContentType(unknown), 'image/jpeg');
 
     final item = Recruitment.fromJson({
       'id': 'u1_req1',
@@ -255,7 +252,7 @@ void main() {
     expect(isDefiniteRejection(configError), isTrue);
   });
 
-  testWidgets('복원된 Firebase 세션으로 바로 진입하고 로그아웃 시 로그인 화면으로 돌아간다', (tester) async {
+  testWidgets('복원된 세션으로 진입하고 로그아웃 시 로그인 화면으로 돌아간다', (tester) async {
     final repository = _PersistedLiveRepository(
       uid: 'persisted-user',
       email: 'student@hansung.ac.kr',
