@@ -50,13 +50,7 @@ String detectImageContentType(Uint8List bytes) {
 }
 
 class FirebaseRepository implements RecruitmentRepository {
-  FirebaseRepository({
-    FirebaseAuth? auth,
-    FirebaseFunctions? functions,
-    FirebaseStorage? storage,
-  }) : _auth = auth,
-       _functions = functions,
-       _storage = storage;
+  FirebaseRepository({this._auth, this._functions, this._storage});
 
   final FirebaseAuth? _auth;
   final FirebaseFunctions? _functions;
