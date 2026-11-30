@@ -3,6 +3,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'core/config.dart';
 import 'core/firebase_bootstrap.dart';
+import 'core/firebase_config.dart';
 import 'core/network_monitor.dart';
 import 'core/theme.dart';
 import 'features/auth/presentation/auth_screen.dart';
@@ -22,8 +23,11 @@ Future<void> main() async {
     try {
       await initializeFirebase();
       repository = FirebaseRepository();
+    } on FirebaseConfigException catch (e) {
+      failure = '${e.message}\ndocs/firebase-setup.md에서 연결 방법을 확인해 주세요.';
     } catch (_) {
-      failure = 'Firebase 앱 설정과 실제 대학 정문 좌표를 확인해 주세요. docs/firebase-setup.md에 연결 방법이 있어요.';
+      failure =
+          'Firebase 앱 설정과 실제 대학 정문 좌표를 확인해 주세요. docs/firebase-setup.md에 연결 방법이 있어요.';
     }
   } else {
     repository = DemoRepository();

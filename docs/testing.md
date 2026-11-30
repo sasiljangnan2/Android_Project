@@ -12,7 +12,11 @@ UI 개편 자동 검사: 이메일/비밀번호 확인·가입·재로그인, �
 Auth 서비스 통합 검사:
 `npx firebase-tools emulators:exec --only auth --project demo-hungry-student "node tools/test-auth-emulator.mjs"`.
 가입·중복 이메일·잘못된 비밀번호·재로그인·약한 비밀번호를 로컬 Firebase Auth에서 확인한다.
-실제 Firebase 계정과 Firestore/Storage 인가·동시성 검사는 별도로 수행한다.
+전체 에뮬레이터 영속성·다중 계정 공유 통합 검사:
+`node tools/check-firebase-config.mjs`로 앱/서버 설정과 정문 좌표 일치를 사전 점검하고,
+`GATE_LAT=37.58323278825486 GATE_LNG=127.01038751364028 npx firebase-tools emulators:exec --only auth,firestore,functions,storage --project demo-hungry-student "node tools/test-firebase-persistence.mjs"`로
+계정 재로그인 UID 유지, Firestore 직접 접근 차단, Storage 본인 경로 규칙, 두 계정 간 모집 생성·조회·매칭·채팅 공유를 검증한다.
+실제 Firebase 계정과 클라우드 Firestore/Storage 인가·동시성 검사는 별도로 수행한다.
 
 | TC | 관련 요구사항 | 검증 |
 | --- | --- | --- |

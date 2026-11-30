@@ -1,6 +1,15 @@
 # 구현 현황
 
-최종 갱신: 2026-11-30 (Asia/Seoul). 작업 경로 `C:\Users\jack4\Android_Project`, 브랜치 `feat/offline-recruitment`.
+최종 갱신: 2026-11-30 (Asia/Seoul). 작업 경로 `C:\Users\jack4\Android_Project`, 브랜치 `feat/firebase-account-storage`.
+
+## 계정·데이터 저장 보완 (2026-11-30)
+
+- `lib/core/firebase_config.dart`로 `USE_FIREBASE` 환경 검증을 분리했다. 일부 `FIREBASE_*` 키나 `GATE_LAT`/`GATE_LNG`가 누락·공백·범위 초과이면 누락 키 이름만 안내하고 실제 모드를 차단하며 시연 모드로 대체하지 않는다.
+- `lib/core/firebase_bootstrap.dart`에서 중복 초기화 방지, Firestore 영구 캐시 비활성화 유지 후 에뮬레이터(Auth 9099·Functions 5001·Firestore 8080·Storage 9199) 연결, 앱 시작 시 `FirebaseAuth.instance.authStateChanges().first` 대기를 추가해 재실행 시 저장된 로그인 세션을 복원하도록 보완했다.
+- `FirebaseRepository`에 비로그인 업로드 차단, 5MB/빈 파일 검사, 이미지 매직 바이트 기반 `contentType` 감지, 이메일 공백 제거, Callable JSON 숫자(`num → int`)·메시지 맵 정규화, `errors.dart`의 Storage `FirebaseException` 안내 및 확정 거절 분류를 추가했다.
+- `functions/src/index.js`의 Callable 입력 객체 정규화, 선택적 `STORAGE_BUCKET` 지원, 생성 재시도 트랜잭션 만료 일관성을 보완했다.
+- 앱/서버 설정·정문 좌표 일치 사전 점검(`tools/check-firebase-config.mjs`), Firebase 설정을 반영한 APK 빌드 옵션(`tools/build-android.ps1 -FirebaseConfig`, 임시 복사본 비밀파일 제외), 전체 에뮬레이터 영속성·다중 계정 공유 검증 스크립트(`tools/test-firebase-persistence.mjs`)를 추가했다.
+- 검증: Functions `npm test` **11개 통과**(기존 8개 + 설정 검증 3개), `npm run check` 통과, `tools/*.mjs` 구문 검사 및 `tools/build-android.ps1` 구문 검사 통과. 작업 환경에 Flutter SDK와 Firebase CLI 에뮬레이터가 없어 `dart format`·`flutter analyze`·`flutter test`는 PR CI에서 확인하며, 실제 Firebase 프로젝트 배포·두 대의 실제 휴대폰 연동은 별도 검증이 필요하다.
 
 ## 모집 상태 자동 갱신 (2026-11-30)
 
@@ -33,7 +42,7 @@
 | 채팅 | 매칭 참여자 전용 목록/대화, 3초 증분 폴링(since)·이전 대화 페이지(before)·새 메시지 칩, 전송 오류·동일 ID 재시도 | 실제 두 계정·권한·네트워크, Firestore 커서 쿼리 |
 | 앱 내 알림 | 앱에서 확인한 등록·참여 상태, 누르면 최신 상세 조회 | 외부 상태 전환 실시간 수신 |
 | 푸시 | 미구현, 개발 문서에 상태 기록 | FCM·권한·토큰·이벤트·딥링크 |
-| Firebase 준비 | defines 예제·옵션 초기화·에뮬레이터 연결 플래그·연결 가이드 | 실제 프로젝트 생성·연결·배포 |
+| Firebase 준비 | defines 예제·설정 검증·세션 복원·에뮬레이터 연결·설정 점검/영속성 스크립트·연결 가이드 | 실제 프로젝트 생성·연결·배포·두 기기 공유 |
 
 ## 오프라인 등록 확장 (2026-11-30)
 

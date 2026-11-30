@@ -15,7 +15,10 @@ function id(value) {
 function callable(fn) {
   return onCall({region: 'asia-northeast3', timeoutSeconds: 30}, async request => {
     if (!request.auth) throw new HttpsError('unauthenticated', '로그인이 필요합니다.');
-    try { return await fn(request.data || {}, request.auth.uid); }
+    const data = request.data && typeof request.data === 'object' && !Array.isArray(request.data)
+      ? request.data
+      : {};
+    try { return await fn(data, request.auth.uid); }
     catch (e) {
       if (e instanceof domain.DomainError) throw new HttpsError(e.code, e.message);
       if (e instanceof HttpsError) throw e;
@@ -40,7 +43,8 @@ exports.createRecruitment = callable(async (d, uid) => {
   if (existing.exists) return fresh(ref);
   const value = domain.validateCreate(d, domain.gateFromEnv(process.env), uid, Date.now());
   try {
-    const [meta] = await getStorage().bucket().file(value.photo).getMetadata();
+    const bucketName = process.env.STORAGE_BUCKET?.trim() || undefined;
+    const [meta] = await getStorage().bucket(bucketName).file(value.photo).getMetadata();
     if (Number(meta.size) > 5 * 1024 * 1024 || !meta.contentType?.startsWith('image/')) domain.fail('유효한 사진이 필요합니다.');
   } catch (e) {
     if (e instanceof domain.DomainError) throw e;
@@ -48,7 +52,12 @@ exports.createRecruitment = callable(async (d, uid) => {
   }
   return db.runTransaction(async tx => {
     const doc = await tx.get(ref);
-    if (doc.exists) return {id: doc.id, ...doc.data()};
+    if (doc.exists) {
+      const before = doc.data();
+      const after = domain.expire(before, Date.now());
+      if (before.status !== after.status) tx.update(ref, {status: after.status});
+      return {id: doc.id, ...after};
+    }
     if (Date.parse(value.deadline) <= Date.now()) domain.fail('미래의 마감을 선택하세요.');
     const record = {...value, ownerId: uid, members: [uid], status: 'open', createdAt: new Date().toISOString()};
     tx.create(ref, record);
