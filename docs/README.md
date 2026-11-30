@@ -8,6 +8,7 @@
 | [API](api/README.md) | Callable 요청·응답·오류 |
 | [ERD](erd/README.md) | Firestore와 Storage 모델 |
 | [Firebase 연결](firebase-setup.md) | 실제 프로젝트 설정과 실행 |
+| [오프라인 등록](offline.md) | 기기 저장·자동 전송·Firebase 협업 계약·로컬 검증 |
 | [테스트 계획](testing.md) | 요구사항 추적 및 미검증 항목 |
 | [구현 현황](implementation-status.md) | 구현·제약·후속 작업 |
 | [Flutter 규칙](convention/frontend/flutter.md) | Dart와 화면 구조 |

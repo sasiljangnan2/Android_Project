@@ -20,7 +20,19 @@ String friendlyError(Object error) {
     };
   }
   if (error is FirebaseFunctionsException) {
-    return error.message ?? '처리하지 못했어요. 최신 상태를 다시 확인해 주세요.';
+    return switch (error.code) {
+      'unavailable' ||
+      'deadline-exceeded' ||
+      'cancelled' => '네트워크 연결을 확인한 후 다시 시도해 주세요.',
+      'unauthenticated' => '같은 계정으로 다시 로그인한 뒤 확인해 주세요.',
+      'resource-exhausted' => '요청이 많아요. 잠시 후 다시 확인해 주세요.',
+      'invalid-argument' ||
+      'failed-precondition' ||
+      'permission-denied' ||
+      'not-found' ||
+      'already-exists' => error.message ?? '처리하지 못했어요. 최신 상태를 다시 확인해 주세요.',
+      _ => '처리 결과를 확인하지 못했어요. 잠시 후 다시 확인해 주세요.',
+    };
   }
   if (error is TimeoutException) return '응답을 확인하지 못했어요. 연결 후 결과를 다시 확인해 주세요.';
   if (error is StateError) return error.message.toString();

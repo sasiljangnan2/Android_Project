@@ -21,6 +21,7 @@ status: `open | matched | cancelled`. 인원은 members.length. photo는 Storage
 requestId/id는 영문·숫자·하이픈·밑줄 1~100자. 모집 생성 ID: uid_requestId.
 동일 requestId의 재호출은 최초 결과를 반환한다. 내용을 바꿀 때는 새 요청으로 처리해야 한다.
 응답 유실 시 생성은 같은 requestId, 참여는 getRecruitment 재조회 후 필요할 때만 수동 재시도한다.
+Firebase 네이티브의 생성 재시도는 로컬 대기함에서 자동 수행한다. uid_requestId 조회 → not-found일 때만 같은 사진 경로·requestId로 생성한다. 만료 전 이미 저장된 요청은 기존 결과를 반환해야 하며 인증·일시 장애를 not-found로 바꾸면 안 된다. 대기 중 원문·ID는 변경하지 않는다. 함수·입력/응답은 유지했다. [전송 대기 계약](../offline.md).
 회원가입/로그인/로그아웃은 Firebase Auth SDK. 사진 업로드는 Storage SDK.
 
 2026-11-24 UI: 서비스 지역 전체 목록을 `listRecruitments`에 정문 좌표·radius=2000으로 요청한다.
@@ -40,7 +41,7 @@ requestId/id는 영문·숫자·하이픈·밑줄 1~100자. 모집 생성 ID: ui
 `unauthenticated`: 로그인 필요. `invalid-argument`: 필수값·형식 오류.
 `not-found`: 유효하지 않은 모집. `permission-denied`: 채팅 권한 없음.
 `failed-precondition`: 정원·상태·마감·지도 설정·사진 검증 실패.
-`internal` 또는 시간 초과: 성공 단정 금지, 최신 상태 확인 후 수동 재시도.
+`internal` 또는 시간 초과: 성공 단정 금지. 생성 대기함은 최신 상태 확인 후 같은 ID로 자동 재시도하고 참여·취소·채팅은 기존 재조회·수동 재시도 정책을 따른다.
 Callable SDK의 code/message를 이용하고 예외 전체·인증값은 사용자 화면/로그에 노출하지 않는다.
 
 ## FR-05 후속 계약 (미구현)

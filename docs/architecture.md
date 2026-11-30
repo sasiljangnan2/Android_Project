@@ -14,6 +14,8 @@ Flutter 화면 → RecruitmentRepository → FirebaseRepository → Firebase Aut
 - 사진은 모집 전에 본인 Storage 경로에 업로드, 서버에서 실존·크기·타입 확인 후 생성한다.
 - 마감 배치는 1분 주기. 조회·참여 경로도 서버 시각으로 마감을 확인하므로 지연된 배치에 의존하지 않는다.
 - Firebase 로그인 세션은 SDK가 처리한다. 비밀번호를 따로 저장하지 않는다.
+- Firebase 네이티브 등록은 계정별 RecruitmentOutbox → 원문·사진 지속 저장 → 서버 결과 재조회 → 같은 사진 경로 업로드 → 기존 createRecruitment 순서다. 대기함은 open/matched/cancelled와 별개 상태다.
+- 앱 지원 디렉터리의 요청별 JSON을 flush하고 이름을 바꿔 확정한다. 저장소·연결 모니터·Repository를 주입하여 복원·응답 유실·계정 전환을 검사한다. 앱 실행/복귀·연결 복구·포그라운드 타이머가 재시도를 시작한다. [저장·재시도 계약](offline.md).
 
 ## 알려진 한계
 단일 캠퍼스용 전체 스캔 목록은 데이터 증가 시 비용·응답시간 문제가 생긴다.
