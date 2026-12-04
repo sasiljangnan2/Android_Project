@@ -3,7 +3,10 @@ import 'dart:async';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
+import 'firebase_config.dart';
+
 String friendlyError(Object error) {
+  if (error is FirebaseConfigException) return error.message;
   if (error is FirebaseAuthException) {
     return switch (error.code) {
       'email-already-in-use' => '이미 가입한 이메일이에요. 로그인해 주세요.',
@@ -34,6 +37,17 @@ String friendlyError(Object error) {
       _ => '처리 결과를 확인하지 못했어요. 잠시 후 다시 확인해 주세요.',
     };
   }
+  if (error is FirebaseException) {
+    return switch (error.code) {
+      'unauthenticated' => '로그인이 필요해요. 다시 로그인해 주세요.',
+      'unauthorized' => '사진 업로드 권한이나 크기(5MB 이하 이미지)를 확인해 주세요.',
+      'object-not-found' => '저장된 사진을 찾지 못했어요. 다시 시도해 주세요.',
+      'quota-exceeded' => '저장 공간 한도를 초과했어요. 잠시 후 다시 시도해 주세요.',
+      'canceled' => '사진 전송이 취소되었어요. 다시 시도해 주세요.',
+      'retry-limit-exceeded' => '사진 전송 시간이 초과되었어요. 연결을 확인해 주세요.',
+      _ => '서버 저장소를 처리하지 못했어요. 연결 상태를 확인해 주세요.',
+    };
+  }
   if (error is TimeoutException) return '응답을 확인하지 못했어요. 연결 후 결과를 다시 확인해 주세요.';
   if (error is StateError) return error.message.toString();
   return '연결을 확인한 후 다시 시도해 주세요.';
@@ -44,6 +58,7 @@ bool isMissing(Object error) =>
     error is StateError && error.message.toString().contains('찾을 수 없');
 bool isDefiniteRejection(Object error) =>
     error is StateError ||
+    error is FirebaseConfigException ||
     error is FirebaseFunctionsException &&
         const {
           'invalid-argument',
@@ -52,4 +67,14 @@ bool isDefiniteRejection(Object error) =>
           'unauthenticated',
           'not-found',
           'already-exists',
+        }.contains(error.code) ||
+    error is FirebaseException &&
+        error is! FirebaseFunctionsException &&
+        const {
+          'unauthorized',
+          'unauthenticated',
+          'invalid-argument',
+          'object-not-found',
+          'canceled',
+          'quota-exceeded',
         }.contains(error.code);

@@ -1,5 +1,7 @@
 import 'package:latlong2/latlong.dart';
 
+import 'firebase_config.dart';
+
 abstract final class AppConfig {
   // Hansung University's official campus map: 정문(안내실), building ID 4.
   // https://www.hansung.ac.kr/campusMap/hansung/view.do
@@ -11,20 +13,8 @@ abstract final class AppConfig {
     'GATE_NAME',
     defaultValue: '한성대학교 정문',
   );
-  static LatLng get gate {
-    if (!live) return demoGate;
-    final lat = double.tryParse(gateLat);
-    final lng = double.tryParse(gateLng);
-    if (lat == null ||
-        lng == null ||
-        !lat.isFinite ||
-        !lng.isFinite ||
-        lat.abs() > 90 ||
-        lng.abs() > 180) {
-      throw StateError('실제 대학 정문 좌표 GATE_LAT / GATE_LNG를 설정하세요.');
-    }
-    return LatLng(lat, lng);
-  }
+  static LatLng get gate =>
+      FirebaseEnvironment.fromEnvironment().resolveGate(fallbackGate: demoGate);
 }
 
 double meters(LatLng a, LatLng b) =>
