@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="360" viewBox="0 0 1280 360" role="img" aria-labelledby="title description">
+  <title id="title">배고픈 자취생</title>
+  <desc id="description">필요한 만큼, 가까운 이웃과. 한성대학교 고급모바일프로그래밍 팀 프로젝트.</desc>
+  <rect width="1280" height="360" rx="24" fill="#173F2F"/>
+  <path d="M934 0v360M1122 0v360M834 100h446M834 288h446" stroke="#24513F" stroke-width="1"/>
+  <circle cx="1122" cy="100" r="104" fill="none" stroke="#2B5945" stroke-width="1"/>
+  <circle cx="1122" cy="100" r="142" fill="none" stroke="#24513F" stroke-width="1"/>
+  <g font-family="Pretendard, Noto Sans KR, Apple SD Gothic Neo, Malgun Gothic, sans-serif">
+    <text x="58" y="60" fill="#CBDBBE" font-size="15" font-weight="600" letter-spacing="2.5">HANSUNG UNIVERSITY / MOBILE PROJECT</text>
+    <text x="54" y="160" fill="#FAFCF3" font-size="68" font-weight="750" letter-spacing="-2">배고픈 자취생</text>
+    <text x="58" y="220" fill="#DDE8D9" font-size="30" font-weight="400" letter-spacing="-0.7">필요한 만큼, 가까운 이웃과.</text>
+    <rect x="58" y="267" width="274" height="40" rx="20" fill="#D4F65A"/>
+    <text x="195" y="293" text-anchor="middle" fill="#173F2F" font-size="17" font-weight="650">동네에서 함께 나누는 장보기</text>
+    <text x="1188" y="311" text-anchor="end" fill="#CBDBBE" font-size="16" letter-spacing="0.4">Flutter × Firebase</text>
+  </g>
+  <rect x="963" y="69" width="210" height="210" rx="52" fill="#D4F65A"/>
+  <g transform="translate(995 101)" fill="none" stroke="#173F2F" stroke-linecap="round" stroke-linejoin="round" stroke-width="9">
+    <path d="m49 57 24-34 24 34"/>
+    <path d="M26 57h94l-15 48H41z"/>
+    <circle cx="73" cy="81" r="5" fill="#173F2F" stroke="none"/>
+  </g>
+</svg>
